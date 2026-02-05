@@ -1,0 +1,21 @@
+# Entorno virtual
+.venv/
+
+# Cache de Python
+__pycache__/
+*.pyc
+
+# Archivos de build
+build/
+dist/
+*.spec
+
+# Base de datos local
+database/
+*.db
+
+# PDFs de facturas
+facturas/
+
+# Configuración sensible
+config.py
