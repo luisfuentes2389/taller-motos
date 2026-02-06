@@ -3,14 +3,24 @@ from tkinter import ttk, messagebox, simpledialog
 from datetime import datetime
 import json
 import os
+
 from PIL import Image, ImageTk
-from database.clientes_db import agregar_cliente, obtener_clientes
-from reportlab.lib.pagesizes import A4
-from reportlab.pdfgen import canvas
-from reportlab.lib.units import cm
-from datetime import datetime
-import os
-from database.clientes_db import obtener_clientes
+
+# Configuración
+from config import ruta_db
+
+# Base de datos
+from database.clientes_db import crear_tabla_clientes, agregar_cliente, obtener_clientes
+from database.servicios_db import crear_tabla_servicios, obtener_servicios, agregar_servicio
+from database.repuestos_db import crear_tabla_repuestos, obtener_repuestos, agregar_repuesto
+from database.citas_db import crear_tabla_citas, obtener_citas, agregar_cita
+from database.facturas_db import crear_tabla_facturas, obtener_facturas, agregar_factura
+
+# PDF
+from pdf.factura_pdf import generar_factura_pdf
+
+
+
 
 
 
@@ -20,6 +30,13 @@ class TallerMotos:
         self.root.title("Sistema de Gestión - Taller de Motos")
         self.root.geometry("1200x700")
         self.root.configure(bg='#2c3e50')
+         # CREAR TABLAS PRIMERO
+        crear_tabla_clientes()
+        crear_tabla_servicios()
+        crear_tabla_repuestos()
+        crear_tabla_citas()
+        crear_tabla_facturas()
+
         
         # Datos en memoria
         self.clientes = []
@@ -123,6 +140,7 @@ class TallerMotos:
         self.crear_tab_citas()
         self.crear_tab_facturas()
         
+        
     def crear_tab_clientes(self):
         frame_form = tk.LabelFrame(self.tab_clientes, text="Datos del Cliente", 
                                    bg='#ecf0f1', font=('Arial', 11, 'bold'), padx=20, pady=20)
@@ -163,6 +181,7 @@ class TallerMotos:
     font=("Arial", 10, "bold")
 ).pack(side="left", padx=5)
 
+
         
         frame_lista = tk.LabelFrame(self.tab_clientes, text="Clientes Registrados", 
                                     bg='#ecf0f1', font=('Arial', 11, 'bold'))
@@ -189,7 +208,7 @@ class TallerMotos:
         
         self.tree_clientes.pack(side='left', fill='both', expand=True, padx=5, pady=5)
         scrollbar.pack(side='right', fill='y')
-        #clientes
+        
     def crear_tab_motos(self):
         frame_form = tk.LabelFrame(self.tab_motos, text="Datos de la Moto", 
                                    bg='#ecf0f1', font=('Arial', 11, 'bold'), padx=20, pady=20)
@@ -198,6 +217,8 @@ class TallerMotos:
         tk.Label(frame_form, text="Cliente:", bg='#ecf0f1', font=('Arial', 10)).grid(row=0, column=0, sticky='w', pady=5)
         self.combo_cliente_moto = ttk.Combobox(frame_form, width=28, font=('Arial', 10), state='readonly')
         self.combo_cliente_moto.grid(row=0, column=1, pady=5, padx=10)
+        self.combo_cliente_moto.bind("<Button-1>", self.actualizar_combo_motos)
+        # -------------------------------
         
         tk.Label(frame_form, text="Marca:", bg='#ecf0f1', font=('Arial', 10)).grid(row=0, column=2, sticky='w', pady=5)
         self.entry_marca = tk.Entry(frame_form, width=30, font=('Arial', 10))
@@ -568,16 +589,25 @@ class TallerMotos:
     def actualizar_lista_clientes(self):
         for item in self.tree_clientes.get_children():
             self.tree_clientes.delete(item)
+        self.clientes = obtener_clientes()
 
         for cliente in self.clientes:
-            self.tree_clientes.insert('', 'end', values=(
-                cliente['id'],
-                cliente['nombre'],
-                cliente['telefono'],
-                cliente['email'],
-                cliente['direccion']
-            ))        
-
+        #     self.tree_clientes.insert('', 'end', values=(
+        #         cliente['id'],
+        #         cliente['nombre'],
+        #         cliente['telefono'],
+        #         cliente['email'],
+        #         cliente['direccion']
+        #     ))        
+            try:
+                self.tree_clientes.insert('', 'end', values=(
+                cliente[0], cliente[1], cliente[2], cliente[3], cliente[4]
+            ))
+            except TypeError:
+                self.tree_clientes.insert('', 'end', values=(
+                cliente['id'], cliente['nombre'], cliente['telefono'], 
+                cliente['email'], cliente['direccion']
+            ))
         
         
     def limpiar_form_cliente(self):
@@ -585,6 +615,47 @@ class TallerMotos:
         self.entry_telefono.delete(0, tk.END)
         self.entry_email.delete(0, tk.END)
         self.entry_direccion.delete(0, tk.END)
+    
+    def eliminar_cliente(self):
+        seleccion = self.tree_clientes.selection()
+
+        if not seleccion:
+            messagebox.showwarning(
+                "Advertencia",
+                "Seleccione un cliente de la lista"
+            )
+            return
+
+        confirmar = messagebox.askyesno(
+            "Confirmar",
+            "¿Está seguro de eliminar el cliente seleccionado?"
+        )
+
+        if not confirmar:
+            return
+
+        item = self.tree_clientes.item(seleccion[0])
+        cliente_id = item["values"][0]
+
+        try:
+            conn = sqlite3.connect(ruta_db())
+            cursor = conn.cursor()
+            cursor.execute(
+                "DELETE FROM clientes WHERE id = ?",
+                (cliente_id,)
+            )
+            conn.commit()
+            conn.close()
+
+            self.actualizar_lista_clientes()
+            messagebox.showinfo("Éxito", "Cliente eliminado correctamente")
+
+        except Exception as e:
+            messagebox.showerror(
+                "Error",
+                f"No se pudo eliminar el cliente:\n{e}"
+        )
+        
         
     def cargar_clientes(self):
         for item in self.tree_clientes.get_children():
@@ -594,6 +665,12 @@ class TallerMotos:
 
         for cliente in clientes:
             self.tree_clientes.insert('', 'end', values=cliente)
+        try:
+            # Usamos la función que importaste al inicio desde database.clientes_db
+            self.clientes = obtener_clientes()
+            self.actualizar_lista_clientes()
+        except Exception as e:
+            print(f"Error al cargar clientes: {e}")
 
     def actualizar_lista_clientes(self):
         for item in self.tree_clientes.get_children():
@@ -604,31 +681,41 @@ class TallerMotos:
         for cliente in clientes:
             self.tree_clientes.insert('', 'end', values=cliente)
 
-            if not confirmar:
-                return
 
-            try:
-                conn = sqlite3.connect("ruta.db")
-                cursor = conn.cursor()
+    def cargar_clientes_combo_motos(self):
+        clientes = obtener_clientes()
 
-                cursor.execute("DELETE FROM clientes WHERE id = ?", (cliente_id,))
-                conn.commit()
-                conn.close()
+        self.clientes_mapa = {}  # nombre → id
+        nombres = []
 
-                self.cargar_clientes()
-                messagebox.showinfo("Éxito", "Cliente eliminado correctamente")
+        for cliente_id, nombre in clientes:
+            nombres.append(nombre)
+            self.clientes_mapa[nombre] = cliente_id
 
-            except Exception as e:
-                messagebox.showerror("Error", f"No se pudo eliminar el cliente:\n{e}")
+        self.combo_cliente_moto["values"] = nombres
+
+        if nombres:
+            self.combo_cliente_moto.current(0)
+
+
+   
 
     
-    def agregar_moto(self):
-        cliente_sel = self.combo_cliente_moto.get()
-        if not cliente_sel:
-            messagebox.showwarning("Advertencia", "Debe seleccionar un cliente")
-            return
+    # def agregar_moto(self):
+    #     cliente_sel = self.combo_cliente_moto.get()
+    #     if not cliente_sel:
+    #         messagebox.showwarning("Advertencia", "Debe seleccionar un cliente")
+    #         return
         
-        cliente_id = int(cliente_sel.split(' - ')[0])
+    #     cliente_id = int(cliente_sel.split(' - ')[0])
+    def agregar_moto(self):
+        seleccion = self.combo_cliente_moto.get() # Esto trae "1 - Juan Perez"
+        if not seleccion:
+                messagebox.showwarning("Error", "Debes seleccionar un cliente")
+                return
+        
+    # Extraemos solo el ID (el número antes del guion)
+        id_cliente = seleccion.split(" - ")[0]
         marca = self.entry_marca.get().strip()
         modelo = self.entry_modelo.get().strip()
         anio = self.entry_anio.get().strip()
@@ -641,7 +728,7 @@ class TallerMotos:
         
         moto = {
             'id': len(self.motos) + 1,
-            'cliente_id': cliente_id,
+            'cliente_id': id_cliente,
             'marca': marca,
             'modelo': modelo,
             'anio': anio,
@@ -655,23 +742,70 @@ class TallerMotos:
         self.actualizar_combos()
         messagebox.showinfo("Exito", "Moto registrada correctamente")
         
+    # def actualizar_lista_motos(self):
+    #     for item in self.tree_motos.get_children():
+    #         self.tree_motos.delete(item)
+        
+    #     for moto in self.motos:
+    #         cliente = next((c for c in self.clientes if c['id'] == moto['cliente_id']), None)
+    #         cliente_nombre = cliente['nombre'] if cliente else 'N/A'
+            
+    #         self.tree_motos.insert('', 'end', values=(
+    #             moto['id'],
+    #             cliente_nombre,
+    #             moto['marca'],
+    #             moto['modelo'],
+    #             moto['anio'],
+    #             moto['placa'],
+    #             moto['color']
+    #         ))
     def actualizar_lista_motos(self):
         for item in self.tree_motos.get_children():
             self.tree_motos.delete(item)
-        
+
+        # REVISIÓN DE SEGURIDAD
         for moto in self.motos:
-            cliente = next((c for c in self.clientes if c['id'] == moto['cliente_id']), None)
-            cliente_nombre = cliente['nombre'] if cliente else 'N/A'
-            
-            self.tree_motos.insert('', 'end', values=(
-                moto['id'],
-                cliente_nombre,
-                moto['marca'],
-                moto['modelo'],
-                moto['anio'],
-                moto['placa'],
-                moto['color']
-            ))
+            try:
+                # Intentamos como si fuera diccionario
+                id_cliente_en_moto = moto['cliente_id']
+            except (TypeError, KeyError):
+                # Si falla, es una tupla y el ID está en la posición 1
+                id_cliente_en_moto = moto[1]
+
+            # Buscamos al cliente en la lista global
+            cliente_encontrado = None
+            for c in self.clientes:
+                try:
+                    # Intentamos comparar por índice 0 (Tupla)
+                    if c[0] == id_cliente_en_moto:
+                        cliente_encontrado = c
+                        break
+                except (TypeError, KeyError):
+                    # Intentamos comparar por llave 'id' (Diccionario)
+                    if c['id'] == id_cliente_en_moto:
+                        cliente_encontrado = c
+                        break
+
+            # Obtenemos el nombre del cliente
+            if cliente_encontrado:
+                try:
+                    nombre_c = cliente_encontrado[1] # Tupla
+                except (TypeError, KeyError):
+                    nombre_c = cliente_encontrado['nombre'] # Diccionario
+            else:
+                nombre_c = "Desconocido"
+
+            # Insertamos en la tabla de Motos
+            # Ajusta moto[X] o moto['llave'] según lo que use tu DB
+            try:
+                self.tree_motos.insert('', 'end', values=(
+                    moto[0], nombre_c, moto[2], moto[3], moto[4], moto[5], moto[6]
+                ))
+            except (TypeError, KeyError):
+                self.tree_motos.insert('', 'end', values=(
+                    moto['id'], nombre_c, moto['marca'], moto['modelo'], 
+                    moto['anio'], moto['placa'], moto['color']
+                ))
     
     def ver_historial_moto(self):
         seleccion = self.tree_motos.selection()
@@ -929,28 +1063,35 @@ class TallerMotos:
             
             self.actualizar_lista_citas()
             messagebox.showinfo("Exito", "Cita cancelada")
+    def cargar_citas(self):
+        """
+        Carga las citas desde la base de datos o desde memoria
+        """
+        try:
+            # SI las citas vienen de la base de datos
+            from database.citas_db import obtener_citas
+            self.citas = obtener_citas()
+        except Exception:
+            # SI aún usas memoria (lista)
+            self.citas = self.citas
+        
+
     
     def actualizar_lista_citas(self):
         for item in self.tree_citas.get_children():
             self.tree_citas.delete(item)
         
+        self.cargar_citas()
         for cita in self.citas:
-            cliente = next((c for c in self.clientes if c['id'] == cita['cliente_id']), None)
-            moto = next((m for m in self.motos if m['id'] == cita['moto_id']), None)
-            
-            cliente_nombre = cliente['nombre'] if cliente else 'N/A'
-            moto_info = f"{moto['marca']} {moto['modelo']}" if moto else 'N/A'
-            
-            self.tree_citas.insert('', 'end', values=(
-                cita['id'],
-                cita['fecha'],
-                cita['hora'],
-                cliente_nombre,
-                moto_info,
-                cita['motivo'],
-                cita['estado']
-            ))
-    
+            id_cliente_cita = cita[1] if isinstance(cita, (tuple, list)) else cita.get('cliente_id')
+            cliente = next((c for c in self.clientes if (c[0] if isinstance(c, (tuple, list)) else c.get('id')) == id_cliente_cita), None)
+            nombre_c = (cliente[1] if isinstance(cliente, (tuple, list)) else cliente.get('nombre')) if cliente else "Desconocido"
+
+            if isinstance(cita, (tuple, list)):
+                self.tree_citas.insert('', 'end', values=(cita[0], nombre_c, cita[2], cita[3], cita[4], cita[5]))
+            else:
+                self.tree_citas.insert('', 'end', values=(cita['id'], nombre_c, cita['moto_id'], cita['fecha'], cita['hora'], cita['motivo']))
+        
     def calcular_total(self):
         try:
             subtotal = float(self.entry_subtotal.get())
@@ -962,29 +1103,37 @@ class TallerMotos:
             self.label_total.config(text=f"${total:.2f}")
         except:
             messagebox.showerror("Error", "Verifique que los valores sean numeros validos")
+    def cargar_facturas(self):
+        try:
+            from database.facturas_db import obtener_facturas
+            self.facturas = obtener_facturas()
+        except Exception as e:
+            print("Error al cargar facturas:", e)
+            self.facturas = []
+        
     
     def generar_factura(self):
         cliente_sel = self.combo_cliente_factura.get()
         servicio_sel = self.combo_servicio_factura.get()
-        
+
         if not cliente_sel or not servicio_sel:
             messagebox.showwarning("Advertencia", "Debe seleccionar cliente y servicio")
             return
-        
+
         try:
             subtotal = float(self.entry_subtotal.get())
             iva_porcentaje = float(self.entry_iva.get())
         except:
-            messagebox.showerror("Error", "Verifique los valores numericos")
+            messagebox.showerror("Error", "Verifique los valores numéricos")
             return
-        
+
         cliente_id, cliente_nombre = cliente_sel.split(' - ', 1)
         servicio_id, servicio_nombre = servicio_sel.split(' - ', 1)
         metodo = self.combo_metodo_pago.get()
-        
+
         iva = subtotal * (iva_porcentaje / 100)
         total = subtotal + iva
-        
+
         factura = {
             'numero': f"F-{len(self.facturas) + 1:04d}",
             'fecha': datetime.now().strftime("%d/%m/%Y"),
@@ -997,91 +1146,127 @@ class TallerMotos:
             'total': total,
             'metodo_pago': metodo,
             'estado': 'Pagada'
-    }
+        }
 
         # Guardar en memoria
         self.facturas.append(factura)
         self.actualizar_lista_facturas()
 
         # Generar PDF
-        self.generar_factura_pdf(factura)
+        ruta_pdf = generar_factura_pdf(factura)
 
         messagebox.showinfo(
-            "Éxito",
-            f"Factura {factura['numero']} generada correctamente"
+            "Factura generada",
+            f"Factura creada correctamente:\n{ruta_pdf}"
         )
-    def generar_factura_pdf(self, factura):
-        carpeta_facturas = os.path.join(os.getcwd(), "facturas")
-        os.makedirs(carpeta_facturas, exist_ok=True)
-        nombre_archivo = f"{factura['numero']}.pdf"
-        ruta = os.path.join(carpeta_facturas, nombre_archivo)
 
-        c = canvas.Canvas(ruta, pagesize=A4)
-        ancho, alto = A4
-
-        c.setFont("Helvetica-Bold", 16)
-        c.drawString(50, alto - 50, "FACTURA - TALLER DE MOTOS")
-
-        c.setFont("Helvetica", 11)
-        c.drawString(50, alto - 90, f"N° Factura: {factura['numero']}")
-        c.drawString(50, alto - 110, f"Fecha: {factura['fecha']}")
-        c.drawString(
-    50, alto - 140,
-    f"Cliente: {factura['cliente_id']} - {factura['cliente_nombre']}"
-)
-        c.drawString(
-    50, alto - 160,
-    f"Servicio: {factura['servicio_id']} - {factura['servicio_nombre']}"
-)
-        c.drawString(50, alto - 190, f"Subtotal: ${factura['subtotal']:.2f}")
-        c.drawString(50, alto - 210, f"IVA: ${factura['iva']:.2f}")
-        c.drawString(50, alto - 230, f"Total: ${factura['total']:.2f}")
-        c.drawString(50, alto - 260, f"Método de pago: {factura['metodo_pago']}")
-
-        c.save()
-        messagebox.showinfo(
-        "Factura generada",
-        f"Factura creada correctamente:\n{os.path.abspath(ruta)}"
-         )
-
-
-            
     def actualizar_lista_facturas(self):
+        # Limpiar tabla
         for item in self.tree_facturas.get_children():
             self.tree_facturas.delete(item)
-        
+
+        # Cargar facturas
+        self.cargar_facturas()
+
         for factura in self.facturas:
-            cliente = next((c for c in self.clientes if c['id'] == factura['cliente_id']), None)
-            servicio = next((s for s in self.servicios if s['id'] == factura['servicio_id']), None)
+
+            # ===== FACTURA DESDE BD (tuple/list) =====
+            if isinstance(factura, (tuple, list)):
+                id_factura = factura[0]
+                id_cliente = factura[1]
+                fecha = factura[2]
+                total = factura[3]
+                estado = factura[4]
+
+            # ===== FACTURA DESDE MEMORIA (dict) =====
+            else:
+                id_factura = factura.get('numero')
+                id_cliente = factura.get('cliente_id')
+                fecha = factura.get('fecha')
+                total = factura.get('total')
+                estado = factura.get('estado')
+
+            # Buscar cliente
+            cliente = next(
+                (c for c in self.clientes
+                if (c[0] if isinstance(c, (tuple, list)) else c.get('id')) == id_cliente),
+                None
+            )
+
+            nombre_cliente = (
+                cliente[1] if isinstance(cliente, (tuple, list))
+                else cliente.get('nombre')
+            ) if cliente else "Desconocido"
+
+            # Insertar en Treeview
+            self.tree_facturas.insert(
+                '',
+                'end',
+                values=(id_factura, nombre_cliente, fecha, total, estado)
+            )
+
+
+
+    def actualizar_combo_motos(self, event=None):
+        # Cargamos clientes para tener lo último de la DB
+        self.cargar_clientes() 
+        
+        lista_formateada = []
+        for cliente in self.clientes:
+            # cliente[0] = ID, cliente[1] = Nombre
+            texto = f"{cliente[0]} - {cliente[1]}"
+            lista_formateada.append(texto)
             
-            cliente_nombre = cliente['nombre'] if cliente else 'N/A'
-            servicio_tipo = servicio['tipo'] if servicio else 'N/A'
-            
-            self.tree_facturas.insert('', 'end', values=(
-                factura['numero'],
-                factura['fecha'],
-                cliente_nombre,
-                servicio_tipo,
-                f"${factura['subtotal']:.2f}",
-                f"${factura['iva']:.2f}",
-                f"${factura['total']:.2f}",
-                factura['metodo_pago'],
-                factura['estado']
-            ))
+        self.combo_cliente_moto['values'] = lista_formateada        
     
     def actualizar_combos(self):
-        clientes_lista = [f"{c['id']} - {c['nombre']}" for c in self.clientes]
+  
+        # 1. Función interna para extraer datos sin errores
+        def obtener_valor(obj, indice, llave):
+            if isinstance(obj, dict):
+                return obj.get(llave, "N/A")
+            return obj[indice] if len(obj) > indice else "N/A"
+
+        # 2. Actualizar Clientes
+        clientes_lista = []
+        for c in self.clientes:
+            # ID está en 0 o 'id', Nombre en 1 o 'nombre'
+            cid = obtener_valor(c, 0, 'id')
+            cnombre = obtener_valor(c, 1, 'nombre')
+            clientes_lista.append(f"{cid} - {cnombre}")
+
         self.combo_cliente_moto['values'] = clientes_lista
         self.combo_cliente_cita['values'] = clientes_lista
         self.combo_cliente_factura['values'] = clientes_lista
         
-        motos_lista = [f"{m['id']} - {m['marca']} {m['modelo']} ({m['placa']})" for m in self.motos]
+        # 3. Actualizar Motos (Donde salía el KeyError: 0)
+        motos_lista = []
+        for m in self.motos:
+            mid = obtener_valor(m, 0, 'id')
+            marca = obtener_valor(m, 2, 'marca')
+            modelo = obtener_valor(m, 3, 'modelo')
+            placa = obtener_valor(m, 5, 'placa')
+            motos_lista.append(f"{mid} - {marca} {modelo} ({placa})")
+
         self.combo_moto_servicio['values'] = motos_lista
         self.combo_moto_cita['values'] = motos_lista
         
-        servicios_lista = [f"{s['id']} - {s['tipo']} (${s['costo']})" for s in self.servicios if s['estado'] == 'Completado']
+        # 4. Actualizar Servicios
+        servicios_lista = []
+        for s in self.servicios:
+            estado = obtener_valor(s, 6, 'estado')
+            if estado == 'Completado':
+                sid = obtener_valor(s, 0, 'id')
+                tipo = obtener_valor(s, 3, 'tipo')
+                costo = obtener_valor(s, 5, 'costo')
+                servicios_lista.append(f"{sid} - {tipo} (${costo})")
+
         self.combo_servicio_factura['values'] = servicios_lista
-    
+        
+        # Llamamos a la función de apoyo por si existe
+        if hasattr(self, 'actualizar_combo_motos'):
+            self.actualizar_combo_motos()
+
     def guardar_datos(self):
         datos = {
             'clientes': self.clientes,
@@ -1119,6 +1304,7 @@ class TallerMotos:
                 self.actualizar_lista_citas()
                 self.actualizar_lista_facturas()
                 self.actualizar_combos()
+                self.cargar_clientes()
                 
             except Exception as e:
                 messagebox.showerror("Error", f"No se pudieron cargar los datos: {str(e)}")

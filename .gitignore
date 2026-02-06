@@ -1,21 +1,19 @@
 # Entorno virtual
 .venv/
+venv/
 
-# Cache de Python
+# Python
 __pycache__/
 *.pyc
 
-# Archivos de build
-build/
-dist/
-*.spec
-
 # Base de datos local
-database/
 *.db
 
-# PDFs de facturas
-facturas/
+# PDFs generados
+facturas/*.pdf
 
-# Configuración sensible
-config.py
+# Logs
+*.log
+
+# Config local si algún día lo usas
+.env
