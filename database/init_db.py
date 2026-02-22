@@ -19,23 +19,40 @@ def inicializar_bd():
     CREATE TABLE IF NOT EXISTS clientes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         nombre TEXT NOT NULL,
-        telefono TEXT NOT NULL,
+        telefono TEXT,
         email TEXT,
         direccion TEXT
     )
     """)
 
     cursor.execute("""
-    CREATE TABLE IF NOT EXISTS motos (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        cliente_id INTEGER NOT NULL,
-        marca TEXT,
-        modelo TEXT,
-        placa TEXT,
-        FOREIGN KEY (cliente_id) REFERENCES clientes(id)
-    )
-    """)
+CREATE TABLE IF NOT EXISTS motos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cliente_id INTEGER NOT NULL,
+    marca TEXT NOT NULL,
+    modelo TEXT NOT NULL,
+    placa TEXT NOT NULL,
+    anio INTEGER,
+    color TEXT,
+    FOREIGN KEY (cliente_id) REFERENCES clientes(id)
+)
+""")
     
+    cursor.execute("""
+CREATE TABLE IF NOT EXISTS servicios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    moto_id INTEGER NOT NULL,
+    tipo TEXT NOT NULL,
+    descripcion TEXT,
+    costo REAL NOT NULL,
+    estado TEXT DEFAULT 'Pendiente',
+    FOREIGN KEY (moto_id) REFERENCES motos(id)
+)
+""")
+
+    
+    
+
 
     # Crear usuario admin si no existe
     cursor.execute("SELECT COUNT(*) FROM usuarios")

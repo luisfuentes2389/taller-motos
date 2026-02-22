@@ -7,9 +7,7 @@ from seguridad import verificar_password, hash_password
 from config import ruta_db
 from database.init_db import inicializar_bd
 from tkinter import PhotoImage
-from database.facturas_db import crear_tabla_facturas
 
-crear_tabla_facturas()
 
 
 
